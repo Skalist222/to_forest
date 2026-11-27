@@ -1,100 +1,125 @@
-# to_forest
+# myvpn — аварийное развёртывание Xray
 
-Автоматический установщик Xray-core.
+Один `install.sh`, без Docker, панели управления и домена собственного сайта. Для чистого VPS с Ubuntu 22.04/24.04 или Debian 12/13, systemd, публичным IPv4 и архитектурой x86_64/ARM64. Эти версии ОС — целевая среда, а не матрица проведённых интеграционных испытаний.
 
-**VLESS + ML-KEM-768 + REALITY + XHTTP + Vision**
+## 1. Развёртывание
 
-## Что делает установщик?
-
-1. Устанавливает Xray-core версии 26.10.31.
-2. Автоматически генерирует UUID.
-3. Генерирует REALITY X25519 Private Key и Public Key.
-4. Генерирует согласованную пару VLESS Encryption (ML-KEM-768).
-5. Генерирует REALITY Short ID.
-6. Создаёт серверный JSON.
-7. Проверяет конфигурацию.
-8. Запускает Xray через systemd.
-9. Сохраняет клиентские параметры.
-
-## Что появится после установки?
-
-| Файл | Назначение |
-|---|---|
-| `/usr/local/etc/xray/config.json` | Серверная конфигурация |
-| `/root/xray-client-credentials.json` | Клиентские параметры |
-| `/root/xray-client-encryption.txt` | VLESS Encryption |
-
-## Требования
-
-- Ubuntu / Debian
-- systemd
-- Root-доступ
-- Открытый TCP-порт 443
-- Доступ к GitHub
-
-## Установка глобальной команды
-
-Устанавливаем загрузчик:
+Создайте репозиторий `myvpn` на GitHub, загрузите `install.sh`, `README.md`, `.gitignore`. Публичный репозиторий допустим: файлы не содержат ключей. Подставьте имя владельца репозитория вместо `YOUR_LOGIN`.
 
 ```bash
-apt-get update
-apt-get install -y curl
-
-TMP_FILE=$(mktemp)
-
-curl -fsSL \
-"https://raw.githubusercontent.com/Skalist222/to_forest/main/install.sh" \
--o "$TMP_FILE"
-
-install -m 0755 "$TMP_FILE" /usr/local/bin/to_forest
-
-rm -f "$TMP_FILE"
+curl -fL https://raw.githubusercontent.com/YOUR_LOGIN/myvpn/main/install.sh -o /tmp/myvpn-install.sh && sudo bash /tmp/myvpn-install.sh
 ```
 
-## Запуск установки
+При необходимости укажите публичный IP вручную:
 
 ```bash
-to_forest
+curl -fL https://raw.githubusercontent.com/YOUR_LOGIN/myvpn/main/install.sh -o /tmp/myvpn-install.sh && sudo bash /tmp/myvpn-install.sh --ip NEW_PUBLIC_IPV4
 ```
 
-## Повторная установка
+При развёртывании из публичного репозитория проверяйте содержимое скачанного скрипта перед выполнением. Для воспроизводимости можно вместо `main` указывать конкретный SHA коммита. Для приватного репозитория используйте аутентифицированный git clone (не вставляйте токен в публичную команду).
 
-Если серверная конфигурация уже существует, установщик остановится для защиты действующих ключей.
+В панели провайдера VPS разрешите входящий TCP 443 и TCP 8445; оставьте разрешённым свой SSH. Скрипт сам добавляет правила только в уже активный UFW. Он не включает firewall и не изменяет SSH. Порты должны быть свободны, если только их не занимает ранее установленный myvpn. Серверу требуется исходящий доступ к GitHub, DNS, github.com:443 и интернету.
 
-Для принудительной генерации новой конфигурации:
+## 2. Архитектура
+
+| Параметр | Основной | Резервный |
+|---|---|---|
+| Протокол | VLESS | VLESS |
+| Транспорт | XHTTP (auto) | XHTTP (auto) |
+| Защита | REALITY | TLS 1.2+ |
+| TCP-порт | 443 | 8445 |
+| Server name | github.com | публичный IP нового VPS |
+| Проверка сервера | REALITY X25519 | SHA-256 pin конечного сертификата |
+
+Xray-core закреплён на v26.10.31 (версия прежнего сервера). Архив скачивается из официального GitHub Releases; SHA-256 проверяется по `.dgst` того же релиза. При сознательном обновлении можно передать `--version vX.Y.Z`; нужна совместимая версия Xray. Приватный ключ REALITY, UUID, shortId и XHTTP path создаются на VPS. Используется один UUID для обоих профилей; это одна учётная запись, а не многопользовательская панель.
+
+Резервный TLS использует самоподписанный конечный сертификат с IP SAN, CA:FALSE и пиннингом; `allowInsecure` не используется. При повторном запуске сертификат обновится при смене IP либо если осталось меньше 30 дней до истечения срока. После обновления нужно заново скачать резервный клиентский JSON. Автоматического продления сертификата таймером нет. Срок выпуска — 365 дней.
+
+## 3. Подключение Windows
+
+Показать основную ссылку:
 
 ```bash
-env FORCE_REPLACE=1 to_forest
+sudo cat /root/myvpn-client/reality-link.txt
 ```
 
-**Внимание:** при этом старые клиентские ключи перестанут работать.
+Импортируйте её в клиент с поддержкой VLESS + XHTTP + REALITY. Вариант без GUI: скопируйте `reality.json` и `tls.json` на ПК по SSH/SCP. Если прямой root SSH разрешён, из PowerShell:
 
-## Проверка работы
+```powershell
+scp root@NEW_PUBLIC_IPV4:/root/myvpn-client/reality.json .
+scp root@NEW_PUBLIC_IPV4:/root/myvpn-client/tls.json .
+```
+
+Если root SSH запрещён, передайте файлы через свой административный аккаунт с ограниченными правами доступа. Не делайте эти файлы публичными.
+
+Запуск на Windows с совместимым Xray-core (например, той же версии v26.10.31):
+
+```powershell
+.\xray.exe run -config .\reality.json
+```
+
+Для резервного канала остановите основной Xray и запустите:
+
+```powershell
+.\xray.exe run -config .\tls.json
+```
+
+Оба JSON используют локальный SOCKS5 `127.0.0.1:10808`; одновременно их запускать нельзя. Это SOCKS-прокси, а не системный TUN: приложения должны использовать этот прокси. Проверка на Windows:
+
+```powershell
+curl.exe --noproxy "" --socks5-hostname 127.0.0.1:10808 https://example.com/
+Test-NetConnection NEW_PUBLIC_IPV4 -Port 443
+Test-NetConnection NEW_PUBLIC_IPV4 -Port 8445
+```
+
+TLS-профиль передаётся именно JSON, поскольку не все GUI-клиенты корректно импортируют pin сертификата из VLESS-ссылок. При использовании GUI убедитесь, что поддерживаются XHTTP и `pinnedPeerCertSha256`.
+
+## 4. Восстановление после потери VPS
+
+Сразу после первой установки сохраните `/var/lib/myvpn/state.json` отдельно от сервера в зашифрованном хранилище. Это главный секрет: внутри ключ REALITY, UUID, TLS-ключ, сертификат и прочие параметры. Не коммитьте его, серверный config.json и клиентские профили в GitHub.
+
+Например, при разрешённом root SSH на Windows:
+
+```powershell
+scp root@NEW_PUBLIC_IPV4:/var/lib/myvpn/state.json .\myvpn-state.json
+```
+
+При аварии загрузите бэкап на новый VPS по защищённому каналу и перед повторной установкой положите его на место:
 
 ```bash
-systemctl status xray
+sudo install -d -m 700 /var/lib/myvpn
+sudo install -m 600 /PATH/TO/myvpn-state.json /var/lib/myvpn/state.json
 ```
 
-Проверка конфигурации:
+Затем выполните обычную команду установки. UUID, REALITY-ключи, shortId и XHTTP path сохранятся. Адрес подключения нужно изменить на новый IP. TLS-сертификат и его pin при смене IP будут новыми; используйте свежий tls.json. Если бэкапа нет, установщик создаст новые ключи; клиентские настройки надо заменить полностью. По одному старому IP восстановить старый приватный ключ невозможно.
+
+## 5. Управление и диагностика
 
 ```bash
-xray run -test -c /usr/local/etc/xray/config.json
+sudo systemctl status myvpn --no-pager
+sudo journalctl -u myvpn -n 100 --no-pager
+sudo journalctl -u myvpn -f
+sudo systemctl restart myvpn
+sudo ss -ltnp
+sudo /opt/myvpn/bin/xray run -test -config /etc/myvpn/config.json
 ```
 
-Просмотр журнала:
+Расположение файлов:
 
-```bash
-journalctl -u xray -f
-```
+- `/opt/myvpn/bin/xray` — Xray-core.
+- `/etc/myvpn/config.json` — рабочая конфигурация сервера (секрет).
+- `/etc/systemd/system/myvpn.service` — автозапуск, непривилегированный пользователь и capability для 443.
+- `/var/lib/myvpn/state.json` — секрет для восстановления.
+- `/root/myvpn-client/` — клиентские профили, ссылка и параметры.
 
-## Firewall
+При установке проверяются три JSON через Xray, запуск systemd, наличие обоих TCP-портов и реальный HTTPS-запрос через временный локальный SOCKS5-клиент для каждого профиля. При ошибке запуска предпринимается откат предыдущего бинарника, конфигурации и unit. При неуспешном сетевом тесте установщик возвращает ошибку, но сохраняет работающий сервис и параметры для диагностики. Локальный тест не проверяет доступность из внешней сети — это отдельно проверяется с ПК. Повторный запуск сохраняет учётные данные при наличии state.json.
 
-Необходимо разрешить входящие TCP-соединения на порт 443 в firewall VPS-провайдера.
+## 6. Проверки и ограничения
 
-## Репозиторий
+При подготовке прошли: `bash -n`, компиляция встроенных Python-блоков, тест генерации конфигураций с заглушкой команды Xray x25519, сохранение ключей при повторном запуске, смена сертификата при новом IP, проверка SHA-256 pin настоящего сертификата OpenSSL. Настоящий Xray и systemd на VPS в среде подготовки не запускались: нет доступа к загрузке релиза из контейнера. Скрипт сам выполняет эти проверки на новом VPS; успешный запуск заранее не гарантирован.
 
-https://github.com/Skalist222/to_forest
-
----
-
-*Проект находится в разработке. Перед использованием на производственных серверах рекомендуется проверять актуальность установщика и тестировать его на чистом VPS.*
+Официальная документация:
+- https://github.com/XTLS/Xray-core/releases/tag/v26.10.31
+- https://xtls.github.io/en/config/transports/reality.html
+- https://xtls.github.io/en/config/transports/xhttp.html
+- https://xtls.github.io/en/config/transports/tls.html
