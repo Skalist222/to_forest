@@ -4,16 +4,15 @@
 
 ## 1. Развёртывание
 
-Создайте репозиторий `myvpn` на GitHub, загрузите `install.sh`, `README.md`, `.gitignore`. Публичный репозиторий допустим: файлы не содержат ключей. Подставьте имя владельца репозитория вместо `YOUR_LOGIN`.
 
 ```bash
-curl -fL https://raw.githubusercontent.com/YOUR_LOGIN/myvpn/main/install.sh -o /tmp/myvpn-install.sh && sudo bash /tmp/myvpn-install.sh
+curl -fL https://raw.githubusercontent.com/Skalist222/to_forest/main/install.sh -o /tmp/myvpn-install.sh && sudo bash /tmp/myvpn-install.sh
 ```
 
 При необходимости укажите публичный IP вручную:
 
 ```bash
-curl -fL https://raw.githubusercontent.com/YOUR_LOGIN/myvpn/main/install.sh -o /tmp/myvpn-install.sh && sudo bash /tmp/myvpn-install.sh --ip NEW_PUBLIC_IPV4
+curl -fL https://raw.githubusercontent.com/Skalist222/to_forest/main/install.sh -o /tmp/myvpn-install.sh && sudo bash /tmp/myvpn-install.sh --ip NEW_PUBLIC_IPV4
 ```
 
 При развёртывании из публичного репозитория проверяйте содержимое скачанного скрипта перед выполнением. Для воспроизводимости можно вместо `main` указывать конкретный SHA коммита. Для приватного репозитория используйте аутентифицированный git clone (не вставляйте токен в публичную команду).
